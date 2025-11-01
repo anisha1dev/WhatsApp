@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WhatsApp Chat</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    padding: 20px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background-color: #f8f9fb;
+  }
+
+  main {
+    flex: 1;
+  }
+
+  h1 { margin-top: 0; color: #111; }
+
+  #messages {
+    border: 1px solid #ccc;
+    background: #fff;
+    padding: 10px;
+    height: 400px;
+    overflow-y: scroll;
+    border-radius: 6px;
+    margin-bottom: 10px;
+  }
+
+  .msg { margin: 5px 0; padding: 4px 0; }
+  .from-business { font-weight: bold; color: green; }
+  .from-user { font-weight: bold; color: rgb(65, 65, 65); }
+
+  input[type="text"] {
+    padding: 8px;
+    width: 70%;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+  }
+
+  button {
+    padding: 8px 14px;
+    margin-left: 5px;
+    font-size: 1rem;
+    background-color: #25d366;
+    border: none;
+    border-radius: 6px;
+    color: white;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+
+  button:hover {
+    background-color: #1ebe5d;
+  }
+
+  footer {
+    background-color: #fff;
+    text-align: center;
+    padding: 16px 0;
+    font-size: 0.9rem;
+    border-top: 1px solid #ddd;
+  }
+
+  footer a {
+    color: #0b5cff;
+    text-decoration: none;
+  }
+
+  footer a:hover {
+    text-decoration: underline;
+  }
+</style>
+</head>
+<body>
+  <main>
+    <h1>WhatsApp Chat</h1>
+
+    <div>
+      <label for="contactSelect">Select Contact:</label>
+      <select id="contactSelect"></select>
+    </div>
+
+    <div id="messages"></div>
+
+    <div>
+      <input type="text" id="messageInput" placeholder="Type your message..." />
+      <button id="sendBtn">Send</button>
+    </div>
+  </main>
+
+  <footer>
+    © 2025 Socioplace — 
+    <a href="https://unremissive-unfaithfully-laure.ngrok-free.dev/privacy-policy.html" target="_blank" rel="noopener noreferrer">
+      Privacy Policy
+    </a>
+  </footer>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const businessNumber = urlParams.get("businessNumber");
+    const contactSelect = document.getElementById("contactSelect");
+    const messagesDiv = document.getElementById("messages");
+    const messageInput = document.getElementById("messageInput");
+    const sendBtn = document.getElementById("sendBtn");
+    let selectedUser = null;
+
+    const socket = io();
+
+    // Fetch contacts
+    async function fetchContacts() {
+      const res = await fetch(`/contacts/${businessNumber}`);
+      const contacts = await res.json();
+      contactSelect.innerHTML = contacts.map(c => `<option value="${c}">${c}</option>`).join('');
+      selectedUser = contacts[0];
+      if (selectedUser) {
+        fetchMessages(selectedUser);
+        listenForMessages(selectedUser);
+      }
+    }
+
+    contactSelect.addEventListener("change", (e) => {
+      selectedUser = e.target.value;
+      fetchMessages(selectedUser);
+      listenForMessages(selectedUser);
+    });
+
+    // Fetch messages
+    async function fetchMessages(userNumber) {
+      const res = await fetch(`/chat/${businessNumber}/${userNumber}`);
+      const msgs = await res.json();
+      messagesDiv.innerHTML = msgs.map(m => {
+        const cls = m.from === businessNumber ? "from-business" : "from-user";
+        return `<div class="msg ${cls}"><strong>${m.from}:</strong> ${m.body}</div>`;
+      }).join('');
+      messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    // Listen for new messages
+    function listenForMessages(userNumber) {
+      socket.off();
+      socket.on(`new-message-${businessNumber}-${userNumber}`, (msg) => {
+        const cls = msg.from === businessNumber ? "from-business" : "from-user";
+        const div = document.createElement("div");
+        div.className = `msg ${cls}`;
+        div.innerHTML = `<strong>${msg.from}:</strong> ${msg.body}`;
+        messagesDiv.appendChild(div);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+      });
+    }
+
+    // Send message
+    sendBtn.addEventListener("click", async () => {
+      const text = messageInput.value.trim();
+      if (!text || !selectedUser) return;
+      await fetch("/send-message", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ businessNumber, to: selectedUser, text })
+      });
+      messageInput.value = "";
+      fetchMessages(selectedUser);
+    });
+
+    fetchContacts();
+  </script>
+</body>
+</html>
